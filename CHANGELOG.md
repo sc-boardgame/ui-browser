@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.3](https://github.com/sc-boardgame/ui-browser/compare/v0.33.2...v0.33.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* show the right Z-axis number while placing a route ([#98](https://github.com/sc-boardgame/ui-browser/issues/98)) ([7d087c5](https://github.com/sc-boardgame/ui-browser/commit/7d087c586ee2e2f057ab2f06ec3367316208ce5c))
+
 ## [0.33.2](https://github.com/sc-boardgame/ui-browser/compare/v0.33.1...v0.33.2) (2027-01-02)
 
 
