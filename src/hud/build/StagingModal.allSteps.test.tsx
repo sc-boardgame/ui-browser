@@ -212,6 +212,17 @@ describe("a special order's discount", () => {
     expect(meters('paid')).toEqual({ crystal: 1, gas: 0 })
   })
 
+  it('never comes off a worker', () => {
+    specialOrder.current = { special: 'ORDER', discountUsed: false }
+    useBuildStore.setState({ items: [worker('w1')] })
+    render()
+    expect(meters('due')).toEqual({ crystal: 1, gas: 0 })
+    expect(discounts()).toBe(0)
+    act(() => useBuildStore.setState({ items: [worker('w1'), base('b1')] }))
+    expect(meters('due')).toEqual({ crystal: 2, gas: 0 })
+    expect(discounts()).toBe(1)
+  })
+
   it('comes off the gas when only the gas is short', () => {
     specialOrder.current = { special: 'ORDER', discountUsed: false }
     useGameStore.setState((s) => ({

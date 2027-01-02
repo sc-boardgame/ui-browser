@@ -53,6 +53,7 @@ import {
   offeredCardFundedTechnologyPrice,
 } from '../../live/cardFundedPurchase'
 import { uiRaceToWireRace } from '../../live/projection/projectCatalog'
+import { leaderSlugFromHeroArt, RACE_BY_SLUG } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { setPlacementGround, usePlacementStore } from '../../state/placementStore'
@@ -64,6 +65,7 @@ import type { DropRect, PlacedItem, PlacementModalRect } from './buildCompositio
 import { getStagingDropElement } from './stagingDropTarget'
 import { PLACEMENT_DRAG_MODAL_CLASS } from './placementModalClass'
 import { buildingCost, moduleCost, unitCostFromTracks } from './buildCost'
+import { takesSpecialOrderDiscount } from './buildResources'
 import type { ModuleType } from './moduleMarkerIcons'
 import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
 import { DRAG_THRESHOLD_PX, isClickNotDrag } from '../../scene/dnd/clickVsDrag'
@@ -91,6 +93,20 @@ export { DRAG_THRESHOLD_PX, isClickNotDrag }
 function costOfUnit(unitDefId: string): ResourceCost {
   const { terran, protoss, zerg } = useGameStore.getState().catalog.buildTracks
   return unitCostFromTracks(unitDefId, [...terran, ...protoss, ...zerg])
+}
+
+/**
+ * What the workers still in the staging cost, once nothing else there could take a special order's
+ * discount: the build being placed is then the last one that can (`selectConstructionPayment`).
+ */
+function reservedForWorkers(): ResourceCost {
+  const { items } = useBuildStore.getState()
+  if (items.some(takesSpecialOrderDiscount)) return { crystal: 0, gas: 0 }
+  const workers = items.filter((item) => item.kind === 'worker').length
+  const { players, localPlayerId, catalog } = useGameStore.getState()
+  const me = players.find((p) => p.id === localPlayerId)
+  const each = catalog.raceBuildCosts[RACE_BY_SLUG[leaderSlugFromHeroArt(me?.heroArt)]]?.worker
+  return { crystal: workers * (each?.crystal ?? 0), gas: workers * (each?.gas ?? 0) }
 }
 
 /** `buildingDefId`'s printed cost, straight off the live-projected `Catalog.buildings` map —
@@ -342,6 +358,7 @@ async function releaseUnitPlacement(
     target.areaIndex,
     staged,
     cost,
+    reservedForWorkers(),
   )
 
   usePlacementStore.getState().removePending(pendingId)
@@ -368,6 +385,7 @@ async function releaseUnitOntoCard(
     cardKey,
     staged,
     costOfUnit(drag.unitDefId),
+    reservedForWorkers(),
   )
   if (outcome.kind === 'ok') {
     if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
@@ -463,7 +481,12 @@ async function releaseTransportPlacement(
   useBuildStore.getState().removeItem(drag.placedItemId)
 
   const staged = useBuildStagingStore.getState().staged
-  const outcome = await submitBuildTransportPlacement(target.uiRouteId, staged, drag.cost)
+  const outcome = await submitBuildTransportPlacement(
+    target.uiRouteId,
+    staged,
+    drag.cost,
+    reservedForWorkers(),
+  )
 
   if (outcome.kind === 'ok') {
     if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
@@ -494,7 +517,12 @@ async function releaseBuildingPlacement(
   const outcome =
     drag.funding === 'eventCard'
       ? await submitCardFundedBuildingOrModulePurchase(gesture, staged, drag.cost)
-      : await submitPurchaseBuildingOrModulePlacement(gesture, staged, drag.cost)
+      : await submitPurchaseBuildingOrModulePlacement(
+          gesture,
+          staged,
+          drag.cost,
+          reservedForWorkers(),
+        )
 
   if (outcome.kind === 'ok') {
     if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
@@ -523,7 +551,12 @@ async function releaseModulePlacement(
   const outcome =
     drag.funding === 'eventCard'
       ? await submitCardFundedBuildingOrModulePurchase(gesture, staged, drag.cost)
-      : await submitPurchaseBuildingOrModulePlacement(gesture, staged, drag.cost)
+      : await submitPurchaseBuildingOrModulePlacement(
+          gesture,
+          staged,
+          drag.cost,
+          reservedForWorkers(),
+        )
 
   if (outcome.kind === 'ok') {
     if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
@@ -584,6 +617,7 @@ async function releaseBasePlacement(
     target.areaIndex,
     staged,
     drag.cost,
+    reservedForWorkers(),
   )
 
   if (outcome.kind === 'ok') {

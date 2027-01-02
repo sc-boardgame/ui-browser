@@ -774,7 +774,9 @@ export function BuildingModal({
           {specialOrderInfo.special === 'STRATEGIC_AREA'
             ? 'Special order, you control the strategic area: '
             : 'Special order: '}
-          {specialOrderInfo.discountUsed ? 'discount used.' : '1 mineral or gas off, once.'}
+          {specialOrderInfo.discountUsed
+            ? 'discount used.'
+            : '1 mineral or gas off, once. Not for workers.'}
         </p>
       )}
 

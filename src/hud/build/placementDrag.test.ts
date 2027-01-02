@@ -575,67 +575,6 @@ describe('releasePlacementDrag — kind: "worker" (Iteration 4 follow-up, doc 04
     expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-1': 3 }) // 5 staged - 2 spent
   })
 
-  // ── sc-boardgame/ui-browser#9 regression: consume() must track what was ACTUALLY submitted
-  // (the discount candidate's own composed payment), never a caller-side recompute against the
-  // FULL printed cost — that recompute would silently under-consume (or, for a full discount,
-  // never consume at all) once a special order's SPO-BG-060 discount changes what got sent.
-  it('ACCEPTED via the DISCOUNTED candidate (staged exactly one short) → consumes exactly the discounted spend (issue #9 regression)', async () => {
-    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
-    // One short of the drag's own cost (2) — exactly the SPO-BG-060 discount case.
-    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 1 } })
-    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
-    const plainWorkers = cmd({ ...BUILD_WORKERS, useSpecialDiscount: false })
-    const discountedWorkers = cmd({ ...BUILD_WORKERS, useSpecialDiscount: true })
-    useLiveStore.getState().setLegal([plainWorkers, discountedWorkers], 1, 'p1')
-    const { session, submit } = fakeSession({ ok: true, events: [] })
-    setLiveSession(session)
-
-    await releasePlacementDrag(500, 500)
-
-    const sent = submit.mock.calls[0]![0] as unknown as {
-      useSpecialDiscount: boolean
-      payment: unknown
-    }
-    expect(sent.useSpecialDiscount).toBe(true)
-    expect(sent.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 1 }]))
-    // Before the fix, a caller-side recompute against the FULL cost (2) would find the staging
-    // map "insufficient" (only 1 staged) and skip consume() entirely — leaving this worker
-    // permanently marked as staged even though the accepted build already spent it.
-    expect(useBuildStagingStore.getState().staged).toEqual({})
-  })
-
-  // The engine's discounted payment for it is a genuinely EMPTY wire array — not a missing/falsy
-  // field to be treated as "nothing to send" or "not ready".
-  it("ACCEPTED via the DISCOUNTED candidate with a ZERO payment (issue #9's own scenario: a 1-mineral item made free) submits an EMPTY payment, not blocked", async () => {
-    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
-    usePlacementStore.getState().startDrag({
-      kind: 'worker',
-      placedItemId: parkedWorker.id,
-      label: 'Worker',
-      origin: { x: parkedWorker.x, y: parkedWorker.y },
-      cost: { crystal: 1, gas: 0 },
-    })
-    useBuildStagingStore.setState({ staged: {} }) // nothing staged at all — zero, not "not ready"
-    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
-    const oneMineralPlain = cmd({ ...BUILD_WORKERS, useSpecialDiscount: false })
-    const oneMineralDiscounted = cmd({ ...BUILD_WORKERS, useSpecialDiscount: true })
-    useLiveStore.getState().setLegal([oneMineralPlain, oneMineralDiscounted], 1, 'p1')
-    const { session, submit } = fakeSession({ ok: true, events: [] })
-    setLiveSession(session)
-
-    await releasePlacementDrag(500, 500)
-
-    expect(submit).toHaveBeenCalledTimes(1) // an empty staged map must never short-circuit the submit
-    const sent = submit.mock.calls[0]![0] as unknown as {
-      useSpecialDiscount: boolean
-      payment: unknown
-    }
-    expect(sent.useSpecialDiscount).toBe(true)
-    expect(sent.payment).toEqual(EMPTY_PAYMENT) // a genuinely empty payment array, not undefined/omitted
-    expect(useBuildStore.getState().items).toEqual([]) // the cart item was spent, not rolled back
-    expect(useBuildStagingStore.getState().staged).toEqual({}) // nothing to consume, nothing left stale
-  })
-
   it('REJECTED → restores the cart item and leaves the staging untouched', async () => {
     fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
     useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
@@ -901,6 +840,115 @@ describe('releasePlacementDrag — kind: "building" (Iteration 5, doc 09 §3.5/�
 
     expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-1': 3 })
   })
+
+  // ── sc-boardgame/ui-browser#9 regression: consume() must track what was ACTUALLY submitted
+  // (the discount candidate's own composed payment), never a caller-side recompute against the
+  // FULL printed cost — that recompute would silently under-consume (or, for a full discount,
+  // never consume at all) once a special order's SPO-BG-060 discount changes what got sent.
+  it('ACCEPTED via the DISCOUNTED candidate (staged exactly one short) → consumes exactly the discounted spend (issue #9 regression)', async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    // One short of the drag's own cost (2) — exactly the SPO-BG-060 discount case.
+    useBuildStagingStore.setState({ staged: { 'res-tarsonis-1': 1 } })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    const plain = cmd({ ...PURCHASE_BUILDING, useSpecialDiscount: false })
+    const discounted = cmd({ ...PURCHASE_BUILDING, useSpecialDiscount: true })
+    useLiveStore.getState().setLegal([plain, discounted], 1, 'p1')
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    const sent = submit.mock.calls[0]![0] as unknown as {
+      useSpecialDiscount: boolean
+      payment: unknown
+    }
+    expect(sent.useSpecialDiscount).toBe(true)
+    expect(sent.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 1 }]))
+    // Before the fix, a caller-side recompute against the FULL cost (2) would find the staging
+    // map "insufficient" (only 1 staged) and skip consume() entirely — leaving this worker
+    // permanently marked as staged even though the accepted build already spent it.
+    expect(useBuildStagingStore.getState().staged).toEqual({})
+  })
+
+  // The engine's discounted payment for it is a genuinely EMPTY wire array — not a missing/falsy
+  // field to be treated as "nothing to send" or "not ready".
+  it("ACCEPTED via the DISCOUNTED candidate with a ZERO payment (issue #9's own scenario: a 1-mineral item made free) submits an EMPTY payment, not blocked", async () => {
+    fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+    usePlacementStore.getState().startDrag({
+      kind: 'building',
+      placedItemId: parkedBuilding.id,
+      buildingDefId: 'terran_barracks_2',
+      label: 'Barracks',
+      origin: { x: parkedBuilding.x, y: parkedBuilding.y },
+      cost: { crystal: 1, gas: 0 },
+    })
+    useBuildStagingStore.setState({ staged: {} }) // nothing staged at all — zero, not "not ready"
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+    const plain = cmd({ ...PURCHASE_BUILDING, useSpecialDiscount: false })
+    const discounted = cmd({ ...PURCHASE_BUILDING, useSpecialDiscount: true })
+    useLiveStore.getState().setLegal([plain, discounted], 1, 'p1')
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+
+    await releasePlacementDrag(500, 500)
+
+    expect(submit).toHaveBeenCalledTimes(1) // an empty staged map must never short-circuit the submit
+    const sent = submit.mock.calls[0]![0] as unknown as {
+      useSpecialDiscount: boolean
+      payment: unknown
+    }
+    expect(sent.useSpecialDiscount).toBe(true)
+    expect(sent.payment).toEqual(EMPTY_PAYMENT) // a genuinely empty payment array, not undefined/omitted
+    expect(useBuildStore.getState().items).toEqual([]) // the cart item was spent, not rolled back
+    expect(useBuildStagingStore.getState().staged).toEqual({}) // nothing to consume, nothing left stale
+  })
+
+  it.each([
+    {
+      left: [parkedWorker],
+      claims: true,
+      spent: 1,
+      why: 'only a worker is left, which gets no discount',
+    },
+    {
+      left: [parkedWorker, parkedTransport],
+      claims: false,
+      spent: 2,
+      why: 'a transport can still take it',
+    },
+    { left: [], claims: false, spent: 2, why: 'nothing else needs the resource' },
+  ])(
+    'with two resources staged, uses the discount: $claims ($why)',
+    async ({ left, claims, spent }) => {
+      fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
+      useBuildStore.setState({ items: [parkedBuilding, ...left] })
+      const flat = {
+        worker: { crystal: 1, gas: 0 },
+        transport: { crystal: 1, gas: 0 },
+        base: { crystal: 2, gas: 0 },
+      }
+      useGameStore.setState((g) => ({
+        catalog: { ...g.catalog, raceBuildCosts: { terran: flat, protoss: flat, zerg: flat } },
+      }))
+      useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
+      useLiveStore
+        .getState()
+        .setLegal(
+          [PURCHASE_BUILDING, cmd({ ...PURCHASE_BUILDING, useSpecialDiscount: true })],
+          1,
+          'p1',
+        )
+      const { session, submit } = fakeSession({ ok: true, events: [] })
+      setLiveSession(session)
+
+      await releasePlacementDrag(500, 500)
+
+      expect(submit.mock.calls[0]![0]).toMatchObject({
+        useSpecialDiscount: claims,
+        payment: paymentOf([{ key: AREA_CARD, value: spent }]),
+      })
+    },
+  )
 
   it('REJECTED → restores the cart item and leaves the staging untouched', async () => {
     fakeParkingRect({ left: 0, top: 0, width: 100, height: 100 })
