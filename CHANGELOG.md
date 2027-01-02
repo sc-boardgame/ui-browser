@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.0](https://github.com/sc-boardgame/ui-browser/compare/v0.39.0...v0.40.0) (2027-01-02)
+
+
+### Features
+
+* spectators can write in the chat ([#128](https://github.com/sc-boardgame/ui-browser/issues/128)) ([1439c63](https://github.com/sc-boardgame/ui-browser/commit/1439c63373d3d5265db1a076d432a9b33f6035fe))
+
 ## [0.39.0](https://github.com/sc-boardgame/ui-browser/compare/v0.38.0...v0.39.0) (2027-01-02)
 
 
