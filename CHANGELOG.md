@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.0](https://github.com/sc-boardgame/ui-browser/compare/v0.34.0...v0.35.0) (2027-01-02)
+
+
+### Features
+
+* say in the skirmish box why a unit was destroyed ([#109](https://github.com/sc-boardgame/ui-browser/issues/109)) ([f67bb4a](https://github.com/sc-boardgame/ui-browser/commit/f67bb4aa984e3788ef698db7cfa1ebb4815a2bf7))
+
 ## [0.34.0](https://github.com/sc-boardgame/ui-browser/compare/v0.33.5...v0.34.0) (2027-01-02)
 
 
