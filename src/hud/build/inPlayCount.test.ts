@@ -167,6 +167,9 @@ describe('raceBuildInPlayTotal', () => {
       inPlay: 1,
       total: 6,
     })
+    const survival = { ...localPlayer, baseLimit: 2 }
+    expect(raceBuildInPlayTotal(catalog, survival, 'terran', 'base')?.total).toBe(2)
+    expect(raceBuildInPlayTotal(catalog, survival, 'terran', 'worker')?.total).toBe(15)
   })
 
   it('renders nothing when the catalog carries no raceBuildComponentCounts at all', () => {

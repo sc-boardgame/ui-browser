@@ -17,6 +17,22 @@ export function playsForPoints(wire: WirePlayerView, player: PlayerId): boolean 
   return !variants.includes('GALACTIC_CONQUEST') && !variants.includes('SURVIVAL')
 }
 
+/**
+ * How many bases `player` may have in Survival: the `printed` number (`VAR-BW-200`), or three in
+ * Faster Survival (`VAR-BW-205`), less those he has lost. `undefined` in every other game.
+ */
+export function baseLimit(
+  wire: WirePlayerView,
+  player: PlayerId,
+  printed: number | undefined,
+): number | undefined {
+  const variants = variantsOf(wire)
+  if (!variants.includes('SURVIVAL')) return undefined
+  const supply = variants.includes('FASTER_SURVIVAL') ? 3 : printed
+  const me = wire.state.players.find((p) => p.key === player)?.value
+  return supply === undefined ? undefined : supply - (me?.lostComponents?.bases ?? 0)
+}
+
 /** Everybody on `player`'s side, himself first. */
 export function teamOf(wire: WirePlayerView, player: PlayerId): PlayerId[] {
   const mate = teammateOf(wire, player)
@@ -99,6 +115,11 @@ export function specialRules(
     'Survival',
     'Without a base you are out, and lost bases never return. The last one standing wins. ' +
       'Conquest areas pay resource tokens.',
+  )
+  add(
+    'FASTER_SURVIVAL',
+    'Faster Survival',
+    'Three bases each for the entire game, the first one included.',
   )
   add(
     'TEAM_PLAY',

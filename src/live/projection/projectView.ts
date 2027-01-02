@@ -59,7 +59,14 @@ import { LEADER_NAME_BY_FACTION, SLUG_BY_FACTION } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
 import { playerNameFrom, type PlayerNames } from '../../state/playerNames'
 import { pendingLeadershipChoice } from '../setupLeadership'
-import { conquestGoal, playsForPoints, scenarioSummary, specialRules, teamOf } from './specialRules'
+import {
+  baseLimit,
+  conquestGoal,
+  playsForPoints,
+  scenarioSummary,
+  specialRules,
+  teamOf,
+} from './specialRules'
 import { deriveGalaxyLayout, zAxisSnapId } from './galaxyLayout'
 import type { GalaxyLayout } from './galaxyLayout'
 import { projectBattleIndex } from './projectBattle'
@@ -1175,6 +1182,7 @@ function projectLocalPlayer(
     technologyUnlockedUnits,
     unitCounts,
     raceBuildCounts,
+    baseLimit: baseLimit(wire, wire.player, myRace && catalog.baseDef(myRace)?.componentCount),
   }
 
   return { localPlayer, resourceCardIdByUiId }
