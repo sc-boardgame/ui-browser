@@ -1,4 +1,11 @@
-import type { Command, Frame, PlayerId } from 'sc-console/core'
+import {
+  FACTION_RACE,
+  topFrame,
+  type Command,
+  type Frame,
+  type PlayerId,
+  type PlayerView,
+} from 'sc-console/core'
 import { tidyConsoleLine } from './eventLogText'
 
 /** What the action bar says above its buttons. */
@@ -72,13 +79,31 @@ export function commandButtonText(cmd: Command, fallback: string): ButtonText & 
 export function promptFor(
   commands: readonly Command[],
   endingDrawsEventCard = false,
+  baseWaits = false,
 ): ActionPrompt | null {
   const offered = new Set(commands.map((c) => c['@type'] as string))
   const type = Object.keys(PROMPT).find((t) => offered.has(t))
   if (!type) return null
   if (type === 'PassMobilizeStep' && endingDrawsEventCard)
-    return { ...PROMPT[type]!, sub: 'Move a unit, or you draw an Event card.' }
+    return {
+      ...PROMPT[type]!,
+      sub: baseWaits
+        ? 'Move a unit before your base, or you draw an Event card.'
+        : 'Move a unit, or you draw an Event card.',
+    }
   return PROMPT[type]!
+}
+
+/** Whether `seat` is mobilizing where its own Terran base stands: it lifts off only after a unit. */
+export function terranBaseOnActivePlanet(wire: PlayerView, seat: PlayerId | null): boolean {
+  const frame = topFrame(wire)
+  if (frame?.['@kind'] !== 'MobilizeFrame' || frame.order.owner !== seat) return false
+  const faction = wire.state.players.find((e) => e.value.id === seat)?.value.faction
+  return (
+    !!faction &&
+    FACTION_RACE[faction] === 'TERRAN' &&
+    wire.state.bases.some(({ value: b }) => b.id.owner === seat && b.planet === frame.planet)
+  )
 }
 
 /** The steps you answer in the Inventory. */

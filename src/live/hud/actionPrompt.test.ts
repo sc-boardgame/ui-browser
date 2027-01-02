@@ -1,6 +1,11 @@
-import type { Command, Frame } from 'sc-console/core'
+import type { Command, Frame, PlayerView } from 'sc-console/core'
 import { describe, expect, it } from 'vitest'
-import { commandButtonText, inventoryPromptFor, promptFor } from './actionPrompt'
+import {
+  commandButtonText,
+  inventoryPromptFor,
+  promptFor,
+  terranBaseOnActivePlanet,
+} from './actionPrompt'
 
 const cmd = (type: string) => ({ '@type': type, player: 'p1' }) as unknown as Command
 const frame = (f: Record<string, unknown>) => f as unknown as Frame
@@ -24,6 +29,25 @@ describe('the action bar’s texts', () => {
     expect(promptFor([cmd('PassMobilizeStep')], true)?.sub).toContain('draw an Event card')
     expect(promptFor([cmd('PassMobilizeStep')], false)?.sub).not.toContain('Event card')
     expect(promptFor([cmd('PassDefendMoveUnits')], true)?.sub).not.toContain('Event card')
+  })
+
+  it('tells a Terran player that the base lifts off only after a unit has moved', () => {
+    const view = (faction: string, basePlanet: string, owner = 'p1') =>
+      ({
+        state: {
+          players: [{ value: { id: 'p1', faction } }],
+          bases: [{ value: { id: { owner: 'p1', index: 0 }, planet: basePlanet, areaIndex: 0 } }],
+          flow: { stack: [{ '@kind': 'MobilizeFrame', order: { owner }, planet: 'abaddon' }] },
+        },
+      }) as unknown as PlayerView
+    expect(terranBaseOnActivePlanet(view('RAYNOR', 'abaddon'), 'p1')).toBe(true)
+    expect(terranBaseOnActivePlanet(view('OVERMIND', 'abaddon'), 'p1')).toBe(false)
+    expect(terranBaseOnActivePlanet(view('RAYNOR', 'tarsonis'), 'p1')).toBe(false)
+    expect(terranBaseOnActivePlanet(view('RAYNOR', 'abaddon', 'p2'), 'p1')).toBe(false)
+
+    expect(promptFor([cmd('PassMobilizeStep')], true, true)?.sub).toContain('before your base')
+    expect(promptFor([cmd('PassMobilizeStep')], true, false)?.sub).not.toContain('before your base')
+    expect(promptFor([cmd('PassMobilizeStep')], false, true)?.sub).not.toContain('before your base')
   })
 
   it('falls back to the command’s own label', () => {

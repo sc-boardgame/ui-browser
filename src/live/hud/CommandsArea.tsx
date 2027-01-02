@@ -50,7 +50,13 @@ import { useLiveStore } from '../liveStore'
 import { useTurnLine } from '../useTurnLine'
 import { clearSacrificePick } from '../ultimateSacrifice'
 import type { RegroupingTokenChoice } from '../leadershipResolution'
-import { commandButtonText, inventoryPromptFor, promptFor, type ActionPrompt } from './actionPrompt'
+import {
+  commandButtonText,
+  inventoryPromptFor,
+  promptFor,
+  terranBaseOnActivePlanet,
+  type ActionPrompt,
+} from './actionPrompt'
 import { eventCardTrayToggleVisible } from './eventCardTrayVisibility'
 import { useActionSlotStore } from './actionSlotStore'
 import { useForfeitOffer } from './ForfeitOffer'
@@ -309,7 +315,11 @@ export function CommandsArea() {
     if (!tier2Available) setExpanded(false)
   }, [tier2Available])
 
-  const prompt = promptFor(prompted, useEndingDrawsEventCard())
+  const prompt = promptFor(
+    prompted,
+    useEndingDrawsEventCard(),
+    wireView !== null && terranBaseOnActivePlanet(wireView, activeSeat),
+  )
   const canSkipEventCards = prompted.some((c) => c['@type'] === 'DeclineEventCards')
   const promptedRows = prompted.map((cmd, i) => <CommandsAreaRow key={`prompted-${i}`} cmd={cmd} />)
   const showPrompted =
