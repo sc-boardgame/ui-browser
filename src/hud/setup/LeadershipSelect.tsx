@@ -34,6 +34,7 @@ import {
   type ArcturusEditorState,
 } from './leadershipChoiceModel'
 import { TargetEditor, TokenSplitEditor } from './LeadershipResolutionEditor'
+import { FirstPlayerSelect } from './FirstPlayerSelect'
 import { StartingPlanetSelect } from './StartingPlanetSelect'
 import { SEAT_CARD_WIDTH, leadershipChoiceCardWidthPx } from './leadershipCardSizes'
 import { LeadershipCard } from './LeadershipCard'
@@ -92,8 +93,8 @@ export function LeadershipSelect({
    *  share starts at MAX, clamped to the card's total: all mineral, like the Regrouping row. */
   const [tokenMineral, setTokenMineral] = useState(Number.MAX_SAFE_INTEGER)
   const [arcturus, setArcturus] = useState<ArcturusEditorState>(EMPTY_ARCTURUS)
-  /** Emperor Arcturus I is chosen in two steps: the card, then its planets and first player. */
-  const [pickingPlanets, setPickingPlanets] = useState(false)
+  /** Emperor Arcturus I is chosen in three steps: the card, its planets, then the first player. */
+  const [step, setStep] = useState<'card' | 'planets' | 'firstPlayer'>('card')
   const [target, setTarget] = useState<string | null>(null)
   const point = (key: string) => {
     setReading(null)
@@ -203,8 +204,19 @@ export function LeadershipSelect({
     if (onCommit(card, draft)) setSubmitting(true)
   }
 
-  if (pickingPlanets && choosing && selected?.extraChoice === 'optional') {
-    return (
+  if (step !== 'card' && choosing && selected?.extraChoice === 'optional') {
+    return step === 'firstPlayer' ? (
+      <FirstPlayerSelect
+        eyebrow={eyebrow}
+        factions={factions}
+        options={arcturusOptions}
+        value={arcturus}
+        onChange={setArcturus}
+        submitting={submitting}
+        onBack={() => setStep('planets')}
+        onConfirm={commit}
+      />
+    ) : (
       <StartingPlanetSelect
         eyebrow={eyebrow}
         catalog={catalog}
@@ -212,9 +224,8 @@ export function LeadershipSelect({
         value={arcturus}
         onChange={setArcturus}
         ready={draft !== null}
-        submitting={submitting}
-        onBack={() => setPickingPlanets(false)}
-        onConfirm={commit}
+        onBack={() => setStep('card')}
+        onNext={() => setStep('firstPlayer')}
       />
     )
   }
@@ -304,7 +315,7 @@ export function LeadershipSelect({
               type="button"
               className="faction-picker__action"
               disabled={selected === null || (draft === null && !planetsNext) || submitting}
-              onClick={planetsNext ? () => setPickingPlanets(true) : commit}
+              onClick={planetsNext ? () => setStep('planets') : commit}
             >
               {planetsNext ? 'Next' : submitting ? 'Confirming…' : 'Confirm'}
             </button>

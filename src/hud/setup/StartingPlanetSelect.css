@@ -52,50 +52,37 @@
   background: var(--act);
 }
 
-.planet-select__first {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-  padding: 2px calc(var(--safe-right) + var(--fp-pad-x)) 2px
-    calc(var(--safe-left) + var(--fp-pad-x));
-  overflow-x: auto;
-  touch-action: pan-x;
+.first-player-select__seat {
+  position: relative;
 }
 
-.planet-select__first-label {
-  flex: 0 0 auto;
-  margin-right: 4px;
-  font-size: var(--fs-14);
-  color: var(--text-muted);
+.planet-select__planet.first-player-select__seat img {
+  object-fit: cover;
+  object-position: top center;
+  clip-path: none;
 }
 
-.planet-select__seat {
-  flex: 0 0 auto;
-  min-height: var(--tap);
-  padding: 0 14px;
-  font: 600 var(--fs-14) / 1.2 var(--font-display);
-  color: var(--text);
-  background: var(--plate);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-md);
-  cursor: pointer;
+.planet-select__planet.first-player-select__seat .first-player-select__token {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 36%;
+  filter: drop-shadow(0 2px 6px #000);
 }
 
-.planet-select__seat[aria-pressed='true'] {
-  color: var(--act);
-  border-color: var(--act);
+.first-player-select__leader {
+  display: block;
+  font: 400 var(--fs-13) / 1.25 var(--font-text);
+  opacity: 0.8;
 }
 
 @media (hover: hover) {
-  .planet-select__planet:hover,
-  .planet-select__seat:hover {
+  .planet-select__planet:hover {
     border-color: var(--act);
   }
 }
 
-.planet-select__planet:focus-visible,
-.planet-select__seat:focus-visible {
+.planet-select__planet:focus-visible {
   outline: 2px solid var(--act);
   outline-offset: -2px;
 }
