@@ -35,12 +35,13 @@
 }
 
 .combat-commands__replay-line {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   max-width: 440px;
+  /* Two lines and a half: the cut-off line shows that there is more to scroll to. */
+  max-height: 3.4em;
   margin: 0;
-  overflow: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   font-size: var(--fs-14);
   line-height: 1.35;
 }

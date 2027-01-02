@@ -391,6 +391,12 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
     note: 'combat decision panel — vertical',
   },
   {
+    file: 'hud/combat/CombatCommands.css',
+    selector: '.combat-commands__replay-line',
+    value: /pan-y/,
+    note: 'replay: what just happened in the battle',
+  },
+  {
     file: 'live/hud/CommandsArea.css',
     selector: '.live-commands__tier--stacked',
     value: /pan-y/,

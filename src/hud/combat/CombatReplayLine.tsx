@@ -6,11 +6,17 @@ import './CombatCommands.css'
 export function CombatReplayLine() {
   const lines = useReplayMode((s) => s.lines)
   if (lines.length === 0) return null
-  const said = lines.toReversed().map((line) => namePlayers(line.text))
+  const said = lines
+    .toReversed()
+    .map((line) => namePlayers(line.text))
+    .join('. ')
   return (
     <div className="combat-commands">
       <div className="combat-commands__bar">
-        <p className="combat-commands__replay-line">{said.join('. ')}</p>
+        {/* A new message starts at its top, however far the last one was scrolled. */}
+        <p key={said} className="combat-commands__replay-line">
+          {said}
+        </p>
       </div>
     </div>
   )
