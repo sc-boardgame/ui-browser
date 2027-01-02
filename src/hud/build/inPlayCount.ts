@@ -79,7 +79,8 @@ export function raceBuildInPlayTotal(
   race: Race,
   kind: RaceBuildKind,
 ): InPlayTotal | undefined {
-  const total = catalog.raceBuildComponentCounts?.[race]?.[kind]
+  const printed = catalog.raceBuildComponentCounts?.[race]?.[kind]
+  const total = kind === 'base' ? (localPlayer.baseLimit ?? printed) : printed
   if (total === undefined) return undefined
   if (localPlayer.raceBuildCounts === undefined) return undefined
   const sets = kind === 'base' ? 1 : (localPlayer.pieceSets?.others ?? 1)

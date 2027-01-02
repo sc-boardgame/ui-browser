@@ -853,6 +853,8 @@ export interface LocalPlayerState {
   // NEW — the player's own REAL in-play worker/transport/base counts, the counterpart to
   // `Catalog.raceBuildComponentCounts`'s maximums.
   raceBuildCounts?: RaceBuildComponentCounts
+  /** How many bases he may have, where the rules leave him fewer than the printed number: Survival. */
+  baseLimit?: number
   /**
    * Planets this viewer has drawn (`GAL-BG-070`) and not yet placed, in engine order. The map
    * projection deliberately EXCLUDES these from `PlanetState` (`projectView.ts`'s planets loop,

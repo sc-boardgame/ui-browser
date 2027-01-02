@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { PlayerView } from 'sc-console/core'
 import { sampleWireView } from './__fixtures__/sampleWireView'
-import { conquestGoal, playsForPoints, scenarioSummary, specialRules, teamOf } from './specialRules'
+import {
+  baseLimit,
+  conquestGoal,
+  playsForPoints,
+  scenarioSummary,
+  specialRules,
+  teamOf,
+} from './specialRules'
 
 /** Four seats, `raynor` looking, with `variants` on. */
 function view(variants: string[]): PlayerView {
@@ -64,6 +71,20 @@ describe('special rules', () => {
     expect(specialRules(view(['SURVIVAL', 'TEAM_PLAY']), NAMES)[1]!.text).toContain(
       'Teams win together.',
     )
+  })
+
+  it('Survival takes lost bases off the limit, and Faster Survival starts from three', () => {
+    const limit = (variants: string[], lost: number) => {
+      const wire = view(variants)
+      wire.state.players[0]!.value.lostComponents = { specialOrders: [], bases: lost }
+      return baseLimit(wire, wire.state.players[0]!.key, 6)
+    }
+    expect(limit([], 1)).toBeUndefined()
+    expect(limit(['SURVIVAL'], 1)).toBe(5)
+    expect(limit(['SURVIVAL', 'FASTER_SURVIVAL'], 0)).toBe(3)
+    expect(limit(['SURVIVAL', 'FASTER_SURVIVAL'], 2)).toBe(1)
+    const titles = specialRules(view(['SURVIVAL', 'FASTER_SURVIVAL']), NAMES).map((r) => r.title)
+    expect(titles).toEqual(['Survival', 'Faster Survival'])
   })
 
   it('a scenario names its sides with their goals, and only one side of the Quest counts points', () => {
