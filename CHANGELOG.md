@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.1](https://github.com/sc-boardgame/ui-browser/compare/v0.36.0...v0.36.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* keep connection errors in the console small and scrollable ([#113](https://github.com/sc-boardgame/ui-browser/issues/113)) ([4d392d5](https://github.com/sc-boardgame/ui-browser/commit/4d392d57f6f4f069fb1eaae78bdf06289d33f165))
+
 ## [0.36.0](https://github.com/sc-boardgame/ui-browser/compare/v0.35.0...v0.36.0) (2027-01-02)
 
 
